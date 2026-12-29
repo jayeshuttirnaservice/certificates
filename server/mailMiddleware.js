@@ -125,6 +125,31 @@ export function createMailMiddleware(env) {
       }
     }
 
+    // Check if a Reference No. is already used in letters or mail_history
+    if (pathname === '/api/check-ref-no' && req.method === 'GET') {
+      const urlObj = new URL(req.url || '', 'http://localhost');
+      const refNo = (urlObj.searchParams.get('refNo') || '').trim();
+      if (!refNo) {
+        return sendJson(res, 200, { success: true, exists: false });
+      }
+      try {
+        const db = await getMongoDb(mongoUri);
+        if (!db) {
+          return sendJson(res, 200, { success: true, exists: false });
+        }
+        const escaped = refNo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const regex = new RegExp(`^${escaped}$`, 'i');
+        const [letterMatch, mailMatch] = await Promise.all([
+          db.collection('letters').findOne({ refNo: { $regex: regex } }, { projection: { _id: 1 } }),
+          db.collection('mail_history').findOne({ refNo: { $regex: regex } }, { projection: { _id: 1 } })
+        ]);
+        return sendJson(res, 200, { success: true, exists: Boolean(letterMatch || mailMatch) });
+      } catch (err) {
+        console.error('Check ref no error:', err);
+        return sendJson(res, 500, { success: false, message: err.message || 'Database error' });
+      }
+    }
+
     // Next Reference No. endpoint: /api/next-ref-no?prefix=CD&year=2026
     if (pathname === '/api/next-ref-no' && req.method === 'GET') {
       const urlObj = new URL(req.url || '', 'http://localhost');

@@ -14,7 +14,8 @@ import {
   Mail,
   History,
   Save,
-  FolderOpen
+  FolderOpen,
+  ArrowUp
 } from 'lucide-react';
 import { DocumentRenderer } from './templates';
 import { parseExcelFile, downloadSampleExcel } from '../utils/excelParser';
@@ -162,6 +163,8 @@ export default function CertificateWorkspace({ template, initialData, onBack, on
   const [durationStartIso, setDurationStartIso] = useState('');
   const [durationEndIso, setDurationEndIso] = useState('');
   const [durationPreset, setDurationPreset] = useState(null);
+  const [isRefDuplicate, setIsRefDuplicate] = useState(false);
+  const [isUpdatingRef, setIsUpdatingRef] = useState(false);
   
   const fileInputRef = useRef(null);
 
@@ -183,6 +186,51 @@ export default function CertificateWorkspace({ template, initialData, onBack, on
       cancelled = true;
     };
   }, [isLetter, refPrefix, currentYear, initialData?.refNo]);
+
+  // Live check whether the current Reference No. is already used in MongoDB
+  useEffect(() => {
+    if (!isLetter || formData.showRefNo === false) {
+      return;
+    }
+    const trimmed = String(formData.refNo || '').trim();
+    if (!trimmed) {
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      fetch(`/api/check-ref-no?refNo=${encodeURIComponent(trimmed)}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (!cancelled && data.success) {
+            setIsRefDuplicate(Boolean(data.exists));
+          }
+        })
+        .catch(() => {
+          // Ignore transient network errors during live check
+        });
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isLetter, formData.refNo, formData.showRefNo]);
+
+  const handleUseNextRefNo = async () => {
+    setIsUpdatingRef(true);
+    try {
+      const res = await fetch(`/api/next-ref-no?prefix=${refPrefix}&year=${currentYear}`);
+      const data = await res.json();
+      if (res.ok && data.success && data.refNo) {
+        setFormData((prev) => ({ ...prev, refNo: data.refNo }));
+        setIsRefDuplicate(false);
+      }
+    } catch (err) {
+      console.error('Failed to get next reference number:', err);
+    } finally {
+      setIsUpdatingRef(false);
+    }
+  };
 
   // Handle manual input change
   const handleInputChange = (field, value) => {
@@ -426,6 +474,34 @@ export default function CertificateWorkspace({ template, initialData, onBack, on
           }
         }
 
+        // Verify Reference No. uniqueness for batch letters
+        if (isLetter && formData.showRefNo !== false) {
+          const seenRefs = new Set();
+          const duplicateRefs = [];
+          for (const rec of recipients) {
+            const ref = String(rec.refNo || formData.refNo || '').trim();
+            if (!ref) continue;
+            const key = ref.toLowerCase();
+            if (seenRefs.has(key)) {
+              duplicateRefs.push(ref);
+            } else {
+              seenRefs.add(key);
+              const checkRes = await fetch(`/api/check-ref-no?refNo=${encodeURIComponent(ref)}`);
+              const checkData = await checkRes.json();
+              if (checkData.success && checkData.exists) {
+                duplicateRefs.push(ref);
+              }
+            }
+          }
+          if (duplicateRefs.length > 0) {
+            setIsRefDuplicate(true);
+            alert(
+              `Reference No. must be unique! The following Reference No.(s) are already used:\n\n${[...new Set(duplicateRefs)].join(', ')}\n\nPlease update them before sending.`
+            );
+            return;
+          }
+        }
+
         let sentCount = 0;
         let skippedCount = 0;
 
@@ -497,6 +573,20 @@ export default function CertificateWorkspace({ template, initialData, onBack, on
             `Warning: An email has already been sent to "${recipientName}" (${toEmail}) on ${sentAt}.\n\nDo you want to send again?`
           );
           if (!proceed) {
+            return;
+          }
+        }
+
+        // Ensure Reference No. is unique before sending a letter
+        if (isLetter && formData.showRefNo !== false && String(activeDocData.refNo || '').trim() !== '') {
+          const refCheck = String(activeDocData.refNo).trim();
+          const checkRes = await fetch(`/api/check-ref-no?refNo=${encodeURIComponent(refCheck)}`);
+          const checkData = await checkRes.json();
+          if (checkData.success && checkData.exists) {
+            setIsRefDuplicate(true);
+            alert(
+              `Reference No. "${refCheck}" is already used!\n\nPlease click the ↑ button in front of Reference No. to apply the latest unused number before sending.`
+            );
             return;
           }
         }
@@ -987,14 +1077,39 @@ export default function CertificateWorkspace({ template, initialData, onBack, on
             <div className="grid grid-cols-2 gap-3">
               <div>
                 {renderFieldLabel('Reference No.', 'showRefNo')}
-                <input
-                  type="text"
-                  value={activeDocData.refNo}
-                  onChange={(e) => handleInputChange('refNo', e.target.value)}
-                  disabled={(recipients.length > 0 && viewMode === 'all') || (isLetter && formData.showRefNo === false)}
-                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-white font-mono disabled:opacity-40"
-                  placeholder={`${refPrefix}-${currentYear}-0001`}
-                />
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={activeDocData.refNo}
+                    onChange={(e) => {
+                      handleInputChange('refNo', e.target.value);
+                      if (isRefDuplicate) setIsRefDuplicate(false);
+                    }}
+                    disabled={(recipients.length > 0 && viewMode === 'all') || (isLetter && formData.showRefNo === false)}
+                    className={`w-full bg-slate-950 border rounded-lg px-3 py-2 text-xs text-white font-mono disabled:opacity-40 ${
+                      isLetter && isRefDuplicate && formData.showRefNo !== false
+                        ? 'border-amber-500 focus:border-amber-400'
+                        : 'border-slate-800 focus:border-amber-500'
+                    }`}
+                    placeholder={`${refPrefix}-${currentYear}-0001`}
+                  />
+                  {isLetter && isRefDuplicate && formData.showRefNo !== false && (
+                    <button
+                      type="button"
+                      onClick={handleUseNextRefNo}
+                      disabled={isUpdatingRef}
+                      title="Reference No. already used — click to set the latest unused number"
+                      className="shrink-0 p-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 transition cursor-pointer disabled:opacity-50 shadow-md shadow-amber-500/20"
+                    >
+                      <ArrowUp className={`w-4 h-4 stroke-[2.5] ${isUpdatingRef ? 'animate-bounce' : ''}`} />
+                    </button>
+                  )}
+                </div>
+                {isLetter && isRefDuplicate && formData.showRefNo !== false && (
+                  <p className="text-[10px] text-amber-400 mt-1">
+                    Already used — click ↑ for next unused number
+                  </p>
+                )}
               </div>
 
               <div>
