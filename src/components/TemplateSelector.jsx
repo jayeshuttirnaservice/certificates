@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 import { 
   Award, 
   FileText, 
@@ -8,11 +8,13 @@ import {
   ShieldCheck, 
   Briefcase, 
   GraduationCap,
-  Layers
+  Layers,
+  Mail,
+  FolderOpen
 } from 'lucide-react';
 import { DOCUMENT_TEMPLATES } from '../data/templates';
 
-export default function TemplateSelector({ onSelectTemplate, onLogout }) {
+export default function TemplateSelector({ onSelectTemplate, onOpenMailHistory, onOpenSaved, onLogout }) {
   const [selectedCategory, setSelectedCategory] = useState('all'); // 'all' | 'letters' | 'certificates'
 
   const filteredTemplates = DOCUMENT_TEMPLATES.filter((tmpl) => {
@@ -36,12 +38,32 @@ export default function TemplateSelector({ onSelectTemplate, onLogout }) {
           </div>
         </div>
 
-        <button
-          onClick={onLogout}
-          className="text-xs px-3.5 py-1.5 rounded-lg border border-slate-800 hover:border-slate-700 bg-slate-900 text-slate-400 hover:text-white transition cursor-pointer"
-        >
-          Sign Out
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenSaved}
+            className="flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-lg border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 font-semibold transition cursor-pointer"
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+            <span>Saved</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenMailHistory}
+            className="flex items-center gap-1.5 text-xs px-3.5 py-1.5 rounded-lg border border-sky-500/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-300 font-semibold transition cursor-pointer"
+          >
+            <Mail className="w-3.5 h-3.5" />
+            <span>Mail History</span>
+          </button>
+
+          <button
+            onClick={onLogout}
+            className="text-xs px-3.5 py-1.5 rounded-lg border border-slate-800 hover:border-slate-700 bg-slate-900 text-slate-400 hover:text-white transition cursor-pointer"
+          >
+            Sign Out
+          </button>
+        </div>
       </div>
 
       {/* Main Selection Area */}

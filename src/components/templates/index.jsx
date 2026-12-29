@@ -2,13 +2,17 @@ import React from 'react';
 import CodeDriftCertificate from './CodeDriftCertificate';
 import UttirnaCertificate from './UttirnaCertificate';
 import OfferLetter from './OfferLetter';
+import CodeDriftOfferLetter from './CodeDriftOfferLetter';
 import CompletionLetter from './CompletionLetter';
+import CodeDriftCompletionLetter from './CodeDriftCompletionLetter';
 
 export {
   CodeDriftCertificate,
   UttirnaCertificate,
   OfferLetter,
-  CompletionLetter
+  CodeDriftOfferLetter,
+  CompletionLetter,
+  CodeDriftCompletionLetter
 };
 
 /**
@@ -31,11 +35,29 @@ export function DocumentRenderer({
         />
       );
 
+    case 'codedrift-offer-letter':
+      return (
+        <CodeDriftOfferLetter
+          data={data}
+          elementId={elementId || 'codedrift-offer-letter'}
+          isPrintPreview={isPrintPreview}
+        />
+      );
+
     case 'completion-letter':
       return (
         <CompletionLetter
           data={data}
           elementId={elementId || 'completion-letter'}
+          isPrintPreview={isPrintPreview}
+        />
+      );
+
+    case 'codedrift-completion-letter':
+      return (
+        <CodeDriftCompletionLetter
+          data={data}
+          elementId={elementId || 'codedrift-completion-letter'}
           isPrintPreview={isPrintPreview}
         />
       );

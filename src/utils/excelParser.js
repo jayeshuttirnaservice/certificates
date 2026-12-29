@@ -16,8 +16,8 @@ export async function parseExcelFile(file) {
         const firstSheetName = workbook.SheetNames[0];
         const worksheet = workbook.Sheets[firstSheetName];
 
-        // Convert sheet to JSON array
-        const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+        // Convert sheet to JSON array (raw: false preserves formatted Excel dates)
+        const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: '', raw: false });
 
         const recipients = rawRows.map((row, index) => {
           const normalized = {};
@@ -114,15 +114,39 @@ export async function parseExcelFile(file) {
             'Nashik ( Offline )';
 
           // Completion Letter Specific
-          const startDate =
+          let parsedStart =
             normalized.startdate ||
             normalized.fromdate ||
-            '01st April 2026';
+            normalized.internshipstartdate ||
+            normalized.joiningdate ||
+            normalized.from ||
+            normalized.start ||
+            '';
 
-          const endDate =
+          let parsedEnd =
             normalized.enddate ||
             normalized.todate ||
-            '01st October 2026';
+            normalized.internshipenddate ||
+            normalized.leavingdate ||
+            normalized.to ||
+            normalized.end ||
+            (normalized.date ? normalized.completiondate : '') ||
+            '';
+
+          // Fallback: if Duration column is provided (e.g. "17 December 2025 to 1 June 2026 (6 months)")
+          if ((!parsedStart || !parsedEnd) && (normalized.duration || normalized.period || normalized.internshipduration)) {
+            const rawDuration = (normalized.duration || normalized.period || normalized.internshipduration)
+              .replace(/\([^)]*\)\s*$/, '')
+              .trim();
+            const parts = rawDuration.split(/\s+to\s+/i);
+            if (parts.length === 2) {
+              if (!parsedStart) parsedStart = parts[0].trim();
+              if (!parsedEnd) parsedEnd = parts[1].trim();
+            }
+          }
+
+          const startDate = parsedStart || '01st April 2026';
+          const endDate = parsedEnd || '01st October 2026';
 
           const focusDomain =
             normalized.focusdomain ||
@@ -221,7 +245,7 @@ export async function parseExcelFile(file) {
  * Downloads a sample Excel file for the active document type with UPPERCASE names
  */
 export function downloadSampleExcel(documentType = 'certificate') {
-  if (documentType === 'offer-letter') {
+  if (documentType === 'offer-letter' || documentType === 'codedrift-offer-letter') {
     const data = [
       {
         "Reference No": "UTR/2026/03/22-15",
@@ -272,7 +296,7 @@ export function downloadSampleExcel(documentType = 'certificate') {
     return;
   }
 
-  if (documentType === 'completion-letter') {
+  if (documentType === 'completion-letter' || documentType === 'codedrift-completion-letter') {
     const data = [
       {
         "Reference No": "UTR/2026/10/02-15",

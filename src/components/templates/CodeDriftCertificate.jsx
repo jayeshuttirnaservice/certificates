@@ -42,11 +42,13 @@ export default function CodeDriftCertificate({
       }}
     >
       {/* Real High-Resolution CodeDrift Base Template */}
-      <img
-        src={codedriftBg}
-        alt="CodeDrift Certificate Template"
-        className="absolute inset-0 w-full h-full object-cover pointer-events-none print:block print:opacity-100"
-      />
+      {data.showBackgroundImage !== false && (
+        <img
+          src={codedriftBg}
+          alt="CodeDrift Certificate Template"
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none print:block print:opacity-100"
+        />
+      )}
 
       {/* OVERLAY LAYER - Placed strictly according to the reference image */}
       <div className="absolute inset-0 z-10 w-full h-full pointer-events-none bg-transparent">

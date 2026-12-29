@@ -42,11 +42,13 @@ export default function UttirnaCertificate({
       }}
     >
       {/* Real High-Resolution Uttirna Base Template */}
-      <img
-        src={uttirnaBg}
-        alt="Uttirna Certificate Template"
-        className="absolute inset-0 w-full h-full object-cover pointer-events-none print:block print:opacity-100"
-      />
+      {data.showBackgroundImage !== false && (
+        <img
+          src={uttirnaBg}
+          alt="Uttirna Certificate Template"
+          className="absolute inset-0 w-full h-full object-cover pointer-events-none print:block print:opacity-100"
+        />
+      )}
 
       {/* OVERLAY LAYER */}
       <div className="absolute inset-0 z-10 w-full h-full pointer-events-none bg-transparent">

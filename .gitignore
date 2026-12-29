@@ -12,6 +12,7 @@ dist
 dist-ssr
 .env
 *.local
+server/mail-history.json
 
 # Editor directories and files
 .vscode/*

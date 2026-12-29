@@ -27,9 +27,7 @@ export default function CertificateEmbedViewer({ code: initialCode }) {
       return;
     }
 
-    const apiUrl = (import.meta.env && import.meta.env.VITE_API_URL) || 'http://localhost:4008';
-
-    fetch(`${apiUrl}/api/certificates/${encodeURIComponent(code)}`)
+    fetch(`/api/certificates/${encodeURIComponent(code)}`)
       .then((res) => {
         if (!res.ok) {
           throw new Error('Certificate not found in official registry.');

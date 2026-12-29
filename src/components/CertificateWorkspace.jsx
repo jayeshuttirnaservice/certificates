@@ -1,10 +1,9 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { 
   ArrowLeft, 
   Upload, 
   FileSpreadsheet, 
   Download, 
-  Printer, 
   FileDown, 
   Sparkles, 
   CheckCircle2, 
@@ -12,50 +11,141 @@ import {
   ChevronRight,
   Table,
   Database,
-  Mail
+  Mail,
+  History,
+  Save,
+  FolderOpen
 } from 'lucide-react';
 import { DocumentRenderer } from './templates';
 import { parseExcelFile, downloadSampleExcel } from '../utils/excelParser';
 import { downloadDocumentPDF, downloadAllDocumentsPDF, generateDocumentPDFBase64 } from '../utils/pdfExport';
-import { DOCUMENT_TEMPLATES } from '../data/templates';
 
-export default function CertificateWorkspace({ template, onBack }) {
+const INTERNSHIP_ROLE_OPTIONS = [
+  'Full Stack Java Development',
+  'Full Stack Java Development with React JS',
+  'MERN Stack Development',
+  'Data Science',
+  'Machine Learning with Python',
+  'Golang (Go) Development'
+];
+
+const DURATION_PRESET_MONTHS = [1, 2, 3, 6, 12];
+
+function getOrdinalSuffix(day) {
+  if (day % 10 === 1 && day !== 11) return 'st';
+  if (day % 10 === 2 && day !== 12) return 'nd';
+  if (day % 10 === 3 && day !== 13) return 'rd';
+  return 'th';
+}
+
+function getTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateWithOrdinal(isoDate) {
+  if (!isoDate) return '';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const dateObj = new Date(y, m - 1, d);
+  const month = dateObj.toLocaleString('en-US', { month: 'long' });
+  const paddedDay = String(d).padStart(2, '0');
+  return `${paddedDay}${getOrdinalSuffix(d)} ${month} ${y}`;
+}
+
+function addMonthsToIsoDate(isoDate, months) {
+  if (!isoDate || !months) return '';
+  const [y, m, d] = isoDate.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const target = new Date(y, m - 1 + months, 1);
+  const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  const finalDay = Math.min(d, maxDay);
+  const ry = target.getFullYear();
+  const rm = String(target.getMonth() + 1).padStart(2, '0');
+  const rd = String(finalDay).padStart(2, '0');
+  return `${ry}-${rm}-${rd}`;
+}
+
+function buildDurationText(startIso, endIso, presetMonths) {
+  const startLabel = formatDateWithOrdinal(startIso);
+  const endLabel = formatDateWithOrdinal(endIso);
+  if (!startLabel && !endLabel) return '';
+  if (startLabel && !endLabel) return startLabel;
+  if (!startLabel && endLabel) return endLabel;
+  const suffix = presetMonths
+    ? ` (${presetMonths} ${presetMonths === 1 ? 'Month' : 'Months'})`
+    : '';
+  return `${startLabel} to ${endLabel}${suffix}`;
+}
+
+function getFormattedToday() {
+  const now = new Date();
+  const day = now.getDate();
+  const month = now.toLocaleString('en-US', { month: 'long' });
+  const year = now.getFullYear();
+  return `${day}${getOrdinalSuffix(day)} ${month} ${year}`;
+}
+
+export default function CertificateWorkspace({ template, initialData, onBack, onOpenMailHistory, onOpenSaved }) {
   // Current active template definition
-  const [activeTemplate, setActiveTemplate] = useState(template);
+  const activeTemplate = template;
   const isLetter = activeTemplate.type === 'letter';
+  const isOfferLetter = activeTemplate.id === 'offer-letter' || activeTemplate.id === 'codedrift-offer-letter';
+  const isCompletionLetter = activeTemplate.id === 'completion-letter' || activeTemplate.id === 'codedrift-completion-letter';
+  const isCodeDriftLetter = activeTemplate.id === 'codedrift-offer-letter' || activeTemplate.id === 'codedrift-completion-letter';
+  const refPrefix = isCodeDriftLetter ? 'CD' : 'UTR';
+  const currentYear = new Date().getFullYear();
 
   // State holding dynamic fields for all types
   const [formData, setFormData] = useState({
     // Common
-    candidateName: activeTemplate.candidateName || activeTemplate.recipientName || 'Mr. Jayesh Patil',
-    date: activeTemplate.date || activeTemplate.issueDate || '22nd March 2026',
-    refNo: activeTemplate.refNo || 'UTR/2026/03/22-15',
-    candidateEmail: activeTemplate.candidateEmail || 'jp@gmail.com',
-    candidatePhone: activeTemplate.candidatePhone || '9022104151',
-    companyName: 'UTTIRNA SERVICES LLP',
-    signerName: activeTemplate.signerName || 'Deepakkumar Shivaji Shinde',
-    signerTitle: activeTemplate.signerTitle || 'Founder',
+    candidateName: initialData?.candidateName || initialData?.name || '',
+    date: initialData?.date || initialData?.issueDate || getFormattedToday(),
+    refNo: initialData?.refNo || `${refPrefix}-${currentYear}-0001`,
+    candidateEmail: initialData?.candidateEmail || '',
+    candidatePhone: initialData?.candidatePhone || '',
+    companyName: initialData?.companyName || activeTemplate.companyName || 'UTTIRNA SERVICES LLP',
+    companyEmail: initialData?.companyEmail || activeTemplate.companyEmail || 'admin@uttirna.in',
+    signerName: initialData?.signerName || activeTemplate.signerName || 'Deepakkumar Shivaji Shinde',
+    signerTitle: initialData?.signerTitle || activeTemplate.signerTitle || 'Founder',
 
     // Offer Letter specific
-    offerDomain: activeTemplate.offerDomain || 'MERN Full Stack Web Development',
-    role: activeTemplate.role || 'MERN Full Stack Developer',
-    duration: activeTemplate.duration || '01st April 2026 to 01st October 2026 (6 Months)',
-    stipend: activeTemplate.stipend || '10,000/-',
-    showStipend: true,
-    locationMode: activeTemplate.locationMode || 'Nashik ( Offline )',
+    offerDomain: initialData?.offerDomain || activeTemplate.offerDomain || 'MERN Full Stack Web Development',
+    role: initialData?.role || activeTemplate.role || 'MERN Full Stack Developer',
+    duration: initialData?.duration || '',
+    stipend: initialData?.stipend ?? activeTemplate.stipend ?? '10,000/-',
+    locationMode: initialData?.locationMode || activeTemplate.locationMode || 'Nashik ( Offline )',
+    showCandidateEmail: initialData?.showCandidateEmail ?? true,
+    showCandidatePhone: initialData?.showCandidatePhone ?? true,
+    showRefNo: initialData?.showRefNo ?? true,
+    showDate: initialData?.showDate ?? true,
+    showRole: initialData?.showRole ?? true,
+    showOfferDomain: initialData?.showOfferDomain ?? true,
+    showDuration: initialData?.showDuration ?? true,
+    showStipend: initialData?.showStipend ?? true,
+    showLocationMode: initialData?.showLocationMode ?? true,
+    showStartDate: initialData?.showStartDate ?? true,
+    showEndDate: initialData?.showEndDate ?? true,
+    showFocusDomain: initialData?.showFocusDomain ?? true,
+    showSignerName: initialData?.showSignerName ?? true,
+    showSignerTitle: initialData?.showSignerTitle ?? true,
+    showBackgroundImage: initialData?.showBackgroundImage ?? true,
 
     // Completion Letter specific
-    startDate: activeTemplate.startDate || '01st April 2026',
-    endDate: activeTemplate.endDate || '01st October 2026',
-    focusDomain: activeTemplate.focusDomain || 'MERN Stack Web development',
+    startDate: initialData?.startDate || activeTemplate.startDate || '01st April 2026',
+    endDate: initialData?.endDate || activeTemplate.endDate || '01st October 2026',
+    focusDomain: initialData?.focusDomain || activeTemplate.focusDomain || 'MERN Stack Web development',
 
     // Certificate specific
-    certificateTitle: activeTemplate.title || 'CERTIFICATE OF PARTICIPATION',
-    prefix: activeTemplate.prefix || 'Successfully participated in an',
-    eventName: activeTemplate.eventName || 'Industry-Level Hackathon 2026',
-    reason: activeTemplate.reason || "This certificate recognizes the participant's active participation, creativity, teamwork and commitment to developing innovative solutions during the hackathon.",
-    certificateId: activeTemplate.certificateId || 'cod_14082026-1',
-    verificationUrl: activeTemplate.verificationUrl || ''
+    certificateTitle: initialData?.certificateTitle || activeTemplate.title || 'CERTIFICATE OF PARTICIPATION',
+    prefix: initialData?.prefix || activeTemplate.prefix || 'Successfully participated in an',
+    eventName: initialData?.eventName || activeTemplate.eventName || 'Industry-Level Hackathon 2026',
+    reason: initialData?.reason || initialData?.description || activeTemplate.reason || "This certificate recognizes the participant's active participation, creativity, teamwork and commitment to developing innovative solutions during the hackathon.",
+    certificateId: initialData?.certificateId || initialData?.certificateCode || activeTemplate.certificateId || 'cod_14082026-1',
+    verificationUrl: initialData?.verificationUrl || activeTemplate.verificationUrl || ''
   });
 
   // Excel parsed recipients list
@@ -67,33 +157,32 @@ export default function CertificateWorkspace({ template, onBack }) {
   const [statusMessage, setStatusMessage] = useState('');
   const [isDownloading, setIsDownloading] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const [isSavingLetter, setIsSavingLetter] = useState(false);
   const [isSendingMail, setIsSendingMail] = useState(false);
+  const [durationStartIso, setDurationStartIso] = useState('');
+  const [durationEndIso, setDurationEndIso] = useState('');
+  const [durationPreset, setDurationPreset] = useState(null);
   
   const fileInputRef = useRef(null);
 
-  // Handle template switch directly from workspace
-  const handleTemplateSwitch = (targetId) => {
-    const found = DOCUMENT_TEMPLATES.find((t) => t.id === targetId);
-    if (!found) return;
-    setActiveTemplate(found);
-
-    setFormData((prev) => ({
-      ...prev,
-      candidateName: found.candidateName || found.recipientName || prev.candidateName,
-      refNo: found.refNo || prev.refNo,
-      date: found.date || prev.date,
-      certificateTitle: found.title || prev.certificateTitle,
-      certificateId: found.certificateId || prev.certificateId,
-      offerDomain: found.offerDomain || prev.offerDomain,
-      role: found.role || prev.role,
-      duration: found.duration || prev.duration,
-      stipend: found.stipend || prev.stipend,
-      locationMode: found.locationMode || prev.locationMode,
-      startDate: found.startDate || prev.startDate,
-      endDate: found.endDate || prev.endDate,
-      focusDomain: found.focusDomain || prev.focusDomain
-    }));
-  };
+  // Auto-fetch the next available Reference No. from MongoDB for new letters
+  useEffect(() => {
+    if (!isLetter || initialData?.refNo) return;
+    let cancelled = false;
+    fetch(`/api/next-ref-no?prefix=${refPrefix}&year=${currentYear}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (!cancelled && data.success && data.refNo) {
+          setFormData((prev) => ({ ...prev, refNo: data.refNo }));
+        }
+      })
+      .catch((err) => {
+        console.error('Failed to fetch next reference number:', err);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLetter, refPrefix, currentYear, initialData?.refNo]);
 
   // Handle manual input change
   const handleInputChange = (field, value) => {
@@ -102,6 +191,53 @@ export default function CertificateWorkspace({ template, onBack }) {
       [field]: value
     }));
   };
+
+  // Duration builder handlers
+  const handleDurationStartChange = (startIso) => {
+    setDurationStartIso(startIso);
+    if (!startIso) {
+      setDurationEndIso('');
+      handleInputChange('duration', '');
+      return;
+    }
+    const nextEnd = durationPreset ? addMonthsToIsoDate(startIso, durationPreset) : durationEndIso;
+    if (durationPreset) {
+      setDurationEndIso(nextEnd);
+    }
+    handleInputChange('duration', buildDurationText(startIso, nextEnd, durationPreset));
+  };
+
+  const handleDurationPresetSelect = (months) => {
+    const startIso = durationStartIso || getTodayIso();
+    const endIso = addMonthsToIsoDate(startIso, months);
+    setDurationStartIso(startIso);
+    setDurationEndIso(endIso);
+    setDurationPreset(months);
+    handleInputChange('duration', buildDurationText(startIso, endIso, months));
+  };
+
+  const handleDurationEndChange = (endIso) => {
+    setDurationEndIso(endIso);
+    setDurationPreset(null);
+    handleInputChange('duration', buildDurationText(durationStartIso, endIso, null));
+  };
+
+  const renderFieldLabel = (label, toggleField, accentClass = 'accent-blue-500') => (
+    <div className="flex items-center justify-between mb-1">
+      <label className="text-xs font-semibold text-slate-300">{label}</label>
+      {isLetter && toggleField && (
+        <label className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer select-none">
+          <input
+            type="checkbox"
+            checked={formData[toggleField] !== false}
+            onChange={(e) => handleInputChange(toggleField, e.target.checked)}
+            className={`${accentClass} cursor-pointer`}
+          />
+          <span>Include</span>
+        </label>
+      )}
+    </div>
+  );
 
   // Handle Excel upload
   const handleFileUpload = async (e) => {
@@ -179,11 +315,6 @@ export default function CertificateWorkspace({ template, onBack }) {
       }
     : formData;
 
-  // Print Action
-  const handlePrint = () => {
-    window.print();
-  };
-
   // PDF Download Action
   const handleDownloadPDF = async () => {
     setIsDownloading(true);
@@ -215,16 +346,21 @@ export default function CertificateWorkspace({ template, onBack }) {
 
   const buildMailPayload = (docData) => {
     const recipientName = docData.candidateName || docData.recipientName || 'Candidate';
-    if (activeTemplate.id === 'offer-letter') {
+    const isCodeDriftOffer = activeTemplate.id === 'codedrift-offer-letter';
+    const orgName = isCodeDriftOffer ? 'CodeDrift' : 'Uttirna Services LLP';
+
+    if (isOfferLetter) {
       return {
-        subject: `Internship Offer Letter - ${docData.role || 'Intern'} | Uttirna Services LLP`,
-        text: `Dear ${recipientName},\n\nPlease find attached your Internship Offer Letter from Uttirna Services LLP for the role of ${docData.role || 'Intern'}.\n\nKindly review the details and confirm your acceptance by replying to this email.\n\nBest regards,\nUttirna Services LLP`
+        subject: `Internship Offer Letter - ${docData.role || 'Intern'} | ${orgName}`,
+        text: `Dear ${recipientName},\n\nPlease find attached your Internship Offer Letter from ${orgName} for the role of ${docData.role || 'Intern'}.\n\nKindly review the details and confirm your acceptance by replying to this email.\n\nBest regards,\n${orgName}`
       };
     }
-    if (activeTemplate.id === 'completion-letter') {
+    if (isCompletionLetter) {
+      const isCodeDriftCompletion = activeTemplate.id === 'codedrift-completion-letter';
+      const completionOrg = isCodeDriftCompletion ? 'CodeDrift' : 'Uttirna Services LLP';
       return {
-        subject: `Internship Completion Certificate - ${recipientName} | Uttirna Services LLP`,
-        text: `Dear ${recipientName},\n\nCongratulations on successfully completing your internship with Uttirna Services LLP.\n\nPlease find your Internship Completion Certificate attached to this email.\n\nBest regards,\nUttirna Services LLP`
+        subject: `Internship Completion Certificate - ${recipientName} | ${completionOrg}`,
+        text: `Dear ${recipientName},\n\nCongratulations on successfully completing your internship with ${completionOrg}.\n\nPlease find your Internship Completion Certificate attached to this email.\n\nBest regards,\n${completionOrg}`
       };
     }
     return {
@@ -233,13 +369,63 @@ export default function CertificateWorkspace({ template, onBack }) {
     };
   };
 
+  // Helper to fetch sent mail history for duplicate check
+  const fetchSentHistory = async () => {
+    try {
+      const res = await fetch('/api/mail-history');
+      const data = await res.json();
+      if (res.ok && data.success && Array.isArray(data.history)) {
+        return data.history.filter((h) => h.status === 'sent');
+      }
+    } catch (err) {
+      console.error('Mail history check failed:', err);
+    }
+    return [];
+  };
+
+  const findDuplicateMail = (sentHistory, name, email) => {
+    const normName = String(name || '').trim().toLowerCase();
+    const normEmail = String(email || '').trim().toLowerCase();
+    if (!normName || !normEmail) return null;
+    return sentHistory.find(
+      (h) =>
+        String(h.recipientName || '').trim().toLowerCase() === normName &&
+        String(h.to || '').trim().toLowerCase() === normEmail
+    );
+  };
+
   // Send Mail Action (single or batch)
   const handleSendMail = async () => {
     const orientation = activeTemplate.orientation || 'landscape';
     setIsSendingMail(true);
 
     try {
+      const sentHistory = await fetchSentHistory();
+
       if (viewMode === 'all' && recipients.length > 0) {
+        const duplicates = recipients
+          .map((rec) => {
+            const toEmail = (rec.candidateEmail || rec.email || '').trim();
+            const recipientName = rec.candidateName || rec.name || formData.candidateName || '';
+            const match = findDuplicateMail(sentHistory, recipientName, toEmail);
+            return match ? { recipientName, toEmail } : null;
+          })
+          .filter(Boolean);
+
+        if (duplicates.length > 0) {
+          const previewList = duplicates
+            .slice(0, 5)
+            .map((d) => `• ${d.recipientName} (${d.toEmail})`)
+            .join('\n');
+          const moreText = duplicates.length > 5 ? `\n...and ${duplicates.length - 5} more` : '';
+          const proceed = window.confirm(
+            `Warning: Email has already been sent to ${duplicates.length} recipient(s) in mail history:\n\n${previewList}${moreText}\n\nDo you want to send again?`
+          );
+          if (!proceed) {
+            return;
+          }
+        }
+
         let sentCount = 0;
         let skippedCount = 0;
 
@@ -268,6 +454,11 @@ export default function CertificateWorkspace({ template, onBack }) {
               attachment: {
                 filename: `${activeTemplate.id.toUpperCase()}_${cleanName}.pdf`,
                 contentBase64
+              },
+              meta: {
+                recipientName,
+                documentType: activeTemplate.name,
+                refNo: rec.refNo || formData.refNo || ''
               }
             })
           });
@@ -290,9 +481,28 @@ export default function CertificateWorkspace({ template, onBack }) {
           return;
         }
 
+        const recipientName = activeDocData.candidateName || activeDocData.recipientName || 'document';
+        const existingMail = findDuplicateMail(sentHistory, recipientName, toEmail);
+        if (existingMail) {
+          const sentAt = existingMail.timestamp
+            ? new Date(existingMail.timestamp).toLocaleString('en-IN', {
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+              })
+            : 'earlier';
+          const proceed = window.confirm(
+            `Warning: An email has already been sent to "${recipientName}" (${toEmail}) on ${sentAt}.\n\nDo you want to send again?`
+          );
+          if (!proceed) {
+            return;
+          }
+        }
+
         setStatusMessage(`Sending email to ${toEmail}...`);
         const targetId = `main-${activeTemplate.id}-target`;
-        const recipientName = activeDocData.candidateName || activeDocData.recipientName || 'document';
         const cleanName = recipientName.replace(/\s+/g, '_');
         const contentBase64 = await generateDocumentPDFBase64(targetId, orientation);
         const { subject, text } = buildMailPayload(activeDocData);
@@ -307,6 +517,11 @@ export default function CertificateWorkspace({ template, onBack }) {
             attachment: {
               filename: `${activeTemplate.id.toUpperCase()}_${cleanName}.pdf`,
               contentBase64
+            },
+            meta: {
+              recipientName,
+              documentType: activeTemplate.name,
+              refNo: activeDocData.refNo || ''
             }
           })
         });
@@ -328,10 +543,8 @@ export default function CertificateWorkspace({ template, onBack }) {
     }
   };
 
-  // Save & Sync Certificates to MySQL Database
+  // Save & Sync Certificates to MongoDB Database
   const handleSyncDatabase = async () => {
-    const apiUrl = (import.meta.env && import.meta.env.VITE_API_URL) || 'http://localhost:4008';
-    
     // Map certificates from either uploaded Excel rows or current single editor
     let certList = [];
     if (recipients.length > 0) {
@@ -364,10 +577,10 @@ export default function CertificateWorkspace({ template, onBack }) {
     }
 
     setIsSyncing(true);
-    setStatusMessage('Syncing certificate records to MySQL database...');
+    setStatusMessage('Syncing certificate records to MongoDB...');
 
     try {
-      const response = await fetch(`${apiUrl}/api/certificates/bulk`, {
+      const response = await fetch('/api/certificates/bulk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ certificates: certList })
@@ -378,25 +591,91 @@ export default function CertificateWorkspace({ template, onBack }) {
         throw new Error(result.message || 'Failed to sync with database');
       }
 
-      setStatusMessage(`✅ Database Synced! ${result.count || certList.length} certificate(s) saved to MySQL database.`);
+      setStatusMessage(`✅ Database Synced! ${result.count || certList.length} certificate(s) saved to MongoDB.`);
       setTimeout(() => setStatusMessage(''), 8000);
     } catch (err) {
       console.error('Database sync error:', err);
-      alert(`Database Sync Error: ${err.message}. Please verify the backend is running on ${apiUrl}`);
+      alert(`Database Sync Error: ${err.message}`);
       setStatusMessage('');
     } finally {
       setIsSyncing(false);
     }
   };
 
-  const getExpectedColumns = () => {
-    if (activeTemplate.id === 'offer-letter') {
-      return ['Reference No', 'Date', 'Name', 'Email', 'Contact No', 'Domain', 'Role', 'Duration', 'Stipend', 'Location'];
+  // Save current letter(s) to MongoDB
+  const handleSaveLetter = async () => {
+    const buildLetterRecord = (doc) => ({
+      templateId: activeTemplate.id,
+      templateName: activeTemplate.name,
+      refNo: doc.refNo,
+      date: doc.date,
+      candidateName: (doc.candidateName || doc.name || '').trim(),
+      candidateEmail: (doc.candidateEmail || doc.email || '').trim(),
+      candidatePhone: (doc.candidatePhone || doc.phone || '').trim(),
+      companyName: doc.companyName,
+      companyEmail: doc.companyEmail,
+      offerDomain: doc.offerDomain,
+      role: doc.role,
+      duration: doc.duration,
+      stipend: doc.stipend,
+      locationMode: doc.locationMode,
+      startDate: doc.startDate,
+      endDate: doc.endDate,
+      focusDomain: doc.focusDomain,
+      signerName: doc.signerName,
+      signerTitle: doc.signerTitle,
+      showCandidateEmail: formData.showCandidateEmail !== false,
+      showCandidatePhone: formData.showCandidatePhone !== false,
+      showRefNo: formData.showRefNo !== false,
+      showDate: formData.showDate !== false,
+      showRole: formData.showRole !== false,
+      showOfferDomain: formData.showOfferDomain !== false,
+      showDuration: formData.showDuration !== false,
+      showStipend: formData.showStipend !== false,
+      showLocationMode: formData.showLocationMode !== false,
+      showStartDate: formData.showStartDate !== false,
+      showEndDate: formData.showEndDate !== false,
+      showFocusDomain: formData.showFocusDomain !== false,
+      showSignerName: formData.showSignerName !== false,
+      showSignerTitle: formData.showSignerTitle !== false,
+      showBackgroundImage: formData.showBackgroundImage !== false
+    });
+
+    const letters =
+      viewMode === 'all' && recipients.length > 0
+        ? recipients.map((rec) =>
+            buildLetterRecord({
+              ...formData,
+              ...rec,
+              candidateName: (rec.candidateName || rec.name || formData.candidateName || '').toUpperCase()
+            })
+          )
+        : [buildLetterRecord(activeDocData)];
+
+    setIsSavingLetter(true);
+    setStatusMessage('Saving letter to MongoDB...');
+
+    try {
+      const response = await fetch('/api/letters', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ letters })
+      });
+
+      const result = await response.json();
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || 'Failed to save letter');
+      }
+
+      setStatusMessage(`✅ Saved ${result.count || letters.length} letter(s) to MongoDB!`);
+      setTimeout(() => setStatusMessage(''), 8000);
+    } catch (err) {
+      console.error('Save letter error:', err);
+      alert(`Save Letter Error: ${err.message}`);
+      setStatusMessage('');
+    } finally {
+      setIsSavingLetter(false);
     }
-    if (activeTemplate.id === 'completion-letter') {
-      return ['Reference No', 'Date', 'Name', 'Email', 'Contact No', 'Start Date', 'End Date', 'Focus Domain'];
-    }
-    return ['Certificate Title', 'Name', 'Prefix', 'Event', 'Description', 'Issue Date', 'Certificate Code'];
   };
 
   return (
@@ -414,43 +693,27 @@ export default function CertificateWorkspace({ template, onBack }) {
               <ArrowLeft className="w-3.5 h-3.5" />
               <span>All Templates</span>
             </button>
-
-            {/* Quick Switcher Tabs */}
-            <div className="hidden sm:flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800">
-              {DOCUMENT_TEMPLATES.map((tmpl) => {
-                const isSelected = activeTemplate.id === tmpl.id;
-                return (
-                  <button
-                    key={tmpl.id}
-                    type="button"
-                    onClick={() => handleTemplateSwitch(tmpl.id)}
-                    className={`px-3 py-1 text-xs font-bold rounded-lg transition cursor-pointer ${
-                      isSelected
-                        ? tmpl.type === 'letter'
-                          ? tmpl.id === 'offer-letter'
-                            ? 'bg-gradient-to-r from-blue-600 to-indigo-600 text-white shadow-sm'
-                            : 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-sm'
-                          : tmpl.id === 'codedrift'
-                            ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow-sm'
-                            : 'bg-gradient-to-r from-indigo-500 to-blue-600 text-white shadow-sm'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {tmpl.name}
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
           {/* Actions */}
           <div className="flex items-center gap-2 sm:gap-3">
-            {!isLetter && (
+            {isLetter ? (
+              <button
+                type="button"
+                onClick={handleSaveLetter}
+                disabled={isSavingLetter}
+                className="flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-lg shadow-emerald-600/25 cursor-pointer disabled:opacity-50"
+                title="Save current letter with its data to MongoDB"
+              >
+                <Save className="w-4 h-4" />
+                <span>{isSavingLetter ? 'Saving...' : 'Save'}</span>
+              </button>
+            ) : (
               <button
                 onClick={handleSyncDatabase}
                 disabled={isSyncing}
                 className="flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition shadow-lg shadow-emerald-600/25 cursor-pointer disabled:opacity-50"
-                title="Save & sync certificate records to MySQL database"
+                title="Save & sync certificate records to MongoDB"
               >
                 <Database className="w-4 h-4" />
                 <span>{isSyncing ? 'Saving...' : 'Save to DB'}</span>
@@ -467,14 +730,6 @@ export default function CertificateWorkspace({ template, onBack }) {
             </button>
 
             <button
-              onClick={handlePrint}
-              className="flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white transition shadow-md cursor-pointer"
-            >
-              <Printer className="w-4 h-4 text-emerald-400" />
-              <span>Print</span>
-            </button>
-
-            <button
               type="button"
               onClick={handleSendMail}
               disabled={isSendingMail}
@@ -484,6 +739,30 @@ export default function CertificateWorkspace({ template, onBack }) {
               <Mail className="w-4 h-4" />
               <span>{isSendingMail ? 'Sending...' : 'Send Mail'}</span>
             </button>
+
+            {onOpenSaved && (
+              <button
+                type="button"
+                onClick={onOpenSaved}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition cursor-pointer"
+                title="View Saved Certificates & Letters"
+              >
+                <FolderOpen className="w-4 h-4 text-emerald-400" />
+                <span className="hidden xl:inline">Saved</span>
+              </button>
+            )}
+
+            {onOpenMailHistory && (
+              <button
+                type="button"
+                onClick={onOpenMailHistory}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition cursor-pointer"
+                title="View Mail History"
+              >
+                <History className="w-4 h-4 text-sky-400" />
+                <span className="hidden xl:inline">History</span>
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -522,23 +801,6 @@ export default function CertificateWorkspace({ template, onBack }) {
                   Clear Excel
                 </button>
               )}
-            </div>
-
-            {/* Expected Excel Columns Indicator */}
-            <div className="my-3 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
-              <span className="text-[10px] font-bold text-amber-400 uppercase tracking-wider block mb-1.5">
-                Expected Excel Columns ({getExpectedColumns().length}):
-              </span>
-              <div className="flex flex-wrap gap-1">
-                {getExpectedColumns().map((col, i) => (
-                  <span
-                    key={i}
-                    className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700 font-mono"
-                  >
-                    {col}
-                  </span>
-                ))}
-              </div>
             </div>
 
             <input
@@ -667,6 +929,20 @@ export default function CertificateWorkspace({ template, onBack }) {
               </span>
             </div>
 
+            {/* Background Image Toggle */}
+            <label className="flex items-center justify-between px-3 py-2 rounded-lg bg-slate-950/70 border border-slate-800 text-xs text-slate-300 cursor-pointer select-none">
+              <span className="font-semibold">Background Image</span>
+              <span className="flex items-center gap-1.5 text-[11px] text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={formData.showBackgroundImage !== false}
+                  onChange={(e) => handleInputChange('showBackgroundImage', e.target.checked)}
+                  className="accent-amber-500 cursor-pointer"
+                />
+                <span>Include</span>
+              </span>
+            </label>
+
             {/* Candidate Name */}
             <div>
               <label className="text-xs font-semibold text-slate-300 block mb-1">
@@ -684,29 +960,25 @@ export default function CertificateWorkspace({ template, onBack }) {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">
-                  Candidate Email
-                </label>
+                {renderFieldLabel('Candidate Email', 'showCandidateEmail')}
                 <input
                   type="email"
                   value={activeDocData.candidateEmail}
                   onChange={(e) => handleInputChange('candidateEmail', e.target.value)}
-                  disabled={recipients.length > 0 && viewMode === 'all'}
-                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-60"
+                  disabled={(recipients.length > 0 && viewMode === 'all') || (isLetter && formData.showCandidateEmail === false)}
+                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-40"
                   placeholder="email@example.com"
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">
-                  Contact Number
-                </label>
+                {renderFieldLabel('Contact Number', 'showCandidatePhone')}
                 <input
                   type="text"
                   value={activeDocData.candidatePhone}
                   onChange={(e) => handleInputChange('candidatePhone', e.target.value)}
-                  disabled={recipients.length > 0 && viewMode === 'all'}
-                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-60"
+                  disabled={(recipients.length > 0 && viewMode === 'all') || (isLetter && formData.showCandidatePhone === false)}
+                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:ring-1 focus:ring-amber-500 disabled:opacity-40"
                   placeholder="8855043397"
                 />
               </div>
@@ -714,99 +986,132 @@ export default function CertificateWorkspace({ template, onBack }) {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">
-                  Reference No.
-                </label>
+                {renderFieldLabel('Reference No.', 'showRefNo')}
                 <input
                   type="text"
                   value={activeDocData.refNo}
                   onChange={(e) => handleInputChange('refNo', e.target.value)}
-                  disabled={recipients.length > 0 && viewMode === 'all'}
-                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-white font-mono disabled:opacity-60"
-                  placeholder="UTR/2026/03/22-15"
+                  disabled={(recipients.length > 0 && viewMode === 'all') || (isLetter && formData.showRefNo === false)}
+                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-white font-mono disabled:opacity-40"
+                  placeholder={`${refPrefix}-${currentYear}-0001`}
                 />
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-slate-300 block mb-1">
-                  Date
-                </label>
+                {renderFieldLabel('Date', 'showDate')}
                 <input
                   type="text"
                   value={activeDocData.date}
                   onChange={(e) => handleInputChange('date', e.target.value)}
-                  disabled={recipients.length > 0 && viewMode === 'all'}
-                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-white disabled:opacity-60"
+                  disabled={(recipients.length > 0 && viewMode === 'all') || (isLetter && formData.showDate === false)}
+                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-white disabled:opacity-40"
                   placeholder="22nd March 2026"
                 />
               </div>
             </div>
 
             {/* 1. OFFER LETTER SPECIFIC FIELDS */}
-            {activeTemplate.id === 'offer-letter' && (
+            {isOfferLetter && (
               <div className="space-y-3 pt-2 border-t border-slate-800">
                 <span className="text-[11px] font-bold text-blue-400 uppercase tracking-wider block">
                   Offer Letter Details
                 </span>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">
-                    Internship Role
-                  </label>
-                  <input
-                    type="text"
+                  {renderFieldLabel('Internship Role', 'showRole')}
+                  <select
                     value={activeDocData.role}
                     onChange={(e) => handleInputChange('role', e.target.value)}
-                    disabled={recipients.length > 0 && viewMode === 'all'}
-                    className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg px-3 py-2 text-sm text-blue-400 font-bold disabled:opacity-60"
-                    placeholder="MERN Full Stack Developer"
-                  />
+                    disabled={(recipients.length > 0 && viewMode === 'all') || formData.showRole === false}
+                    className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg px-3 py-2 text-sm text-blue-400 font-bold disabled:opacity-40 cursor-pointer"
+                  >
+                    <option value="">Select Internship Role</option>
+                    {INTERNSHIP_ROLE_OPTIONS.map((roleOption) => (
+                      <option key={roleOption} value={roleOption}>
+                        {roleOption}
+                      </option>
+                    ))}
+                    {activeDocData.role &&
+                      !INTERNSHIP_ROLE_OPTIONS.includes(activeDocData.role) && (
+                        <option value={activeDocData.role}>{activeDocData.role}</option>
+                      )}
+                  </select>
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">
-                    Opportunity / Domain
-                  </label>
+                  {renderFieldLabel('Opportunity / Domain', 'showOfferDomain')}
                   <input
                     type="text"
                     value={activeDocData.offerDomain}
                     onChange={(e) => handleInputChange('offerDomain', e.target.value)}
-                    disabled={recipients.length > 0 && viewMode === 'all'}
-                    className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg px-3 py-2 text-sm text-white disabled:opacity-60"
+                    disabled={(recipients.length > 0 && viewMode === 'all') || formData.showOfferDomain === false}
+                    className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg px-3 py-2 text-sm text-white disabled:opacity-40"
                     placeholder="MERN Full Stack Web Development"
                   />
                 </div>
 
-                <div>
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">
-                    Duration
-                  </label>
+                <div className="space-y-2">
+                  {renderFieldLabel('Duration', 'showDuration')}
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <span className="text-[10px] text-slate-400 block mb-0.5">Start Date</span>
+                      <input
+                        type="date"
+                        value={durationStartIso}
+                        onChange={(e) => handleDurationStartChange(e.target.value)}
+                        disabled={(recipients.length > 0 && viewMode === 'all') || formData.showDuration === false}
+                        style={{ colorScheme: 'dark' }}
+                        className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg px-2.5 py-1.5 text-xs text-white disabled:opacity-40"
+                      />
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 block mb-0.5">End Date (Editable)</span>
+                      <input
+                        type="date"
+                        value={durationEndIso}
+                        onChange={(e) => handleDurationEndChange(e.target.value)}
+                        disabled={(recipients.length > 0 && viewMode === 'all') || formData.showDuration === false}
+                        style={{ colorScheme: 'dark' }}
+                        className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg px-2.5 py-1.5 text-xs text-white disabled:opacity-40"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Quick Duration Preset Buttons */}
+                  <div className="flex flex-wrap gap-1.5">
+                    {DURATION_PRESET_MONTHS.map((months) => {
+                      const isActive = durationPreset === months;
+                      return (
+                        <button
+                          key={months}
+                          type="button"
+                          onClick={() => handleDurationPresetSelect(months)}
+                          disabled={(recipients.length > 0 && viewMode === 'all') || formData.showDuration === false}
+                          className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition cursor-pointer disabled:opacity-40 ${
+                            isActive
+                              ? 'bg-blue-600 border-blue-500 text-white'
+                              : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-blue-500/60 hover:text-white'
+                          }`}
+                        >
+                          {months} {months === 1 ? 'Month' : 'Months'}
+                        </button>
+                      );
+                    })}
+                  </div>
+
                   <input
                     type="text"
                     value={activeDocData.duration}
                     onChange={(e) => handleInputChange('duration', e.target.value)}
-                    disabled={recipients.length > 0 && viewMode === 'all'}
-                    className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg px-3 py-2 text-xs text-white disabled:opacity-60"
+                    disabled={(recipients.length > 0 && viewMode === 'all') || formData.showDuration === false}
+                    className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg px-3 py-2 text-xs text-white disabled:opacity-40"
                     placeholder="01st April 2026 to 01st October 2026 (6 Months)"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="text-xs font-semibold text-slate-300">
-                        Stipend
-                      </label>
-                      <label className="flex items-center gap-1 text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={formData.showStipend !== false}
-                          onChange={(e) => handleInputChange('showStipend', e.target.checked)}
-                          className="accent-blue-500 cursor-pointer"
-                        />
-                        <span>Include</span>
-                      </label>
-                    </div>
+                    {renderFieldLabel('Stipend', 'showStipend')}
                     <input
                       type="text"
                       value={activeDocData.stipend}
@@ -817,15 +1122,13 @@ export default function CertificateWorkspace({ template, onBack }) {
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-semibold text-slate-300 block mb-1">
-                      Location / Mode
-                    </label>
+                    {renderFieldLabel('Location / Mode', 'showLocationMode')}
                     <input
                       type="text"
                       value={activeDocData.locationMode}
                       onChange={(e) => handleInputChange('locationMode', e.target.value)}
-                      disabled={recipients.length > 0 && viewMode === 'all'}
-                      className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg px-3 py-2 text-xs text-white disabled:opacity-60"
+                      disabled={(recipients.length > 0 && viewMode === 'all') || formData.showLocationMode === false}
+                      className="w-full bg-slate-950 border border-slate-800 focus:border-blue-500 rounded-lg px-3 py-2 text-xs text-white disabled:opacity-40"
                       placeholder="Nashik ( Offline )"
                     />
                   </div>
@@ -834,7 +1137,7 @@ export default function CertificateWorkspace({ template, onBack }) {
             )}
 
             {/* 2. COMPLETION LETTER SPECIFIC FIELDS */}
-            {activeTemplate.id === 'completion-letter' && (
+            {isCompletionLetter && (
               <div className="space-y-3 pt-2 border-t border-slate-800">
                 <span className="text-[11px] font-bold text-emerald-400 uppercase tracking-wider block">
                   Completion Letter Details
@@ -842,43 +1145,37 @@ export default function CertificateWorkspace({ template, onBack }) {
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="text-xs font-semibold text-slate-300 block mb-1">
-                      Start Date
-                    </label>
+                    {renderFieldLabel('Start Date', 'showStartDate', 'accent-emerald-500')}
                     <input
                       type="text"
                       value={activeDocData.startDate}
                       onChange={(e) => handleInputChange('startDate', e.target.value)}
-                      disabled={recipients.length > 0 && viewMode === 'all'}
-                      className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-lg px-3 py-2 text-xs text-white disabled:opacity-60"
+                      disabled={(recipients.length > 0 && viewMode === 'all') || formData.showStartDate === false}
+                      className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-lg px-3 py-2 text-xs text-white disabled:opacity-40"
                       placeholder="01st April 2026"
                     />
                   </div>
                   <div>
-                    <label className="text-xs font-semibold text-slate-300 block mb-1">
-                      End Date
-                    </label>
+                    {renderFieldLabel('End Date', 'showEndDate', 'accent-emerald-500')}
                     <input
                       type="text"
                       value={activeDocData.endDate}
                       onChange={(e) => handleInputChange('endDate', e.target.value)}
-                      disabled={recipients.length > 0 && viewMode === 'all'}
-                      className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-lg px-3 py-2 text-xs text-white disabled:opacity-60"
+                      disabled={(recipients.length > 0 && viewMode === 'all') || formData.showEndDate === false}
+                      className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-lg px-3 py-2 text-xs text-white disabled:opacity-40"
                       placeholder="01st October 2026"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-xs font-semibold text-slate-300 block mb-1">
-                    Focused Domain / Tech Stack
-                  </label>
+                  {renderFieldLabel('Focused Domain / Tech Stack', 'showFocusDomain', 'accent-emerald-500')}
                   <input
                     type="text"
                     value={activeDocData.focusDomain}
                     onChange={(e) => handleInputChange('focusDomain', e.target.value)}
-                    disabled={recipients.length > 0 && viewMode === 'all'}
-                    className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-lg px-3 py-2 text-sm text-emerald-400 font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-60"
+                    disabled={(recipients.length > 0 && viewMode === 'all') || formData.showFocusDomain === false}
+                    className="w-full bg-slate-950 border border-slate-800 focus:border-emerald-500 rounded-lg px-3 py-2 text-sm text-emerald-400 font-bold focus:outline-none focus:ring-1 focus:ring-emerald-500 disabled:opacity-40"
                     placeholder="MERN Stack Web development"
                   />
                 </div>
@@ -980,26 +1277,24 @@ export default function CertificateWorkspace({ template, onBack }) {
             {/* Signer block */}
             <div className="pt-2 border-t border-slate-800 grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] font-semibold text-slate-400 block mb-1">
-                  Signer Name
-                </label>
+                {renderFieldLabel('Signer Name', 'showSignerName')}
                 <input
                   type="text"
                   value={formData.signerName}
                   onChange={(e) => handleInputChange('signerName', e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs text-white"
+                  disabled={isLetter && formData.showSignerName === false}
+                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs text-white disabled:opacity-40"
                 />
               </div>
 
               <div>
-                <label className="text-[11px] font-semibold text-slate-400 block mb-1">
-                  Signer Title
-                </label>
+                {renderFieldLabel('Signer Title', 'showSignerTitle')}
                 <input
                   type="text"
                   value={formData.signerTitle}
                   onChange={(e) => handleInputChange('signerTitle', e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs text-slate-300"
+                  disabled={isLetter && formData.showSignerTitle === false}
+                  className="w-full bg-slate-950 border border-slate-800 focus:border-amber-500 rounded-lg px-2.5 py-1.5 text-xs text-slate-300 disabled:opacity-40"
                 />
               </div>
             </div>

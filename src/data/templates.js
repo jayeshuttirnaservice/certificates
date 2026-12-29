@@ -1,4 +1,4 @@
-﻿import codedriftBg from '../assets/codedrift.png';
+import codedriftBg from '../assets/codedrift.png';
 import uttirnaBg from '../assets/uttirna.png';
 
 export const DOCUMENT_TEMPLATES = [
@@ -29,6 +29,34 @@ export const DOCUMENT_TEMPLATES = [
     borderColor: 'border-blue-500/40 hover:border-blue-400'
   },
 
+  // 1B. CODEDRIFT OFFER LETTER
+  {
+    id: 'codedrift-offer-letter',
+    type: 'letter',
+    orientation: 'portrait',
+    category: 'letters',
+    name: 'CodeDrift Offer Letter',
+    badge: 'Official CodeDrift Offer',
+    subheading: 'Official CodeDrift internship offer letter with role, duration, stipend & terms',
+    title: 'Internship Offer Letter',
+    refNo: 'CD/2026/03/22-15',
+    date: '22nd March 2026',
+    candidateName: 'Mr. Jayesh Patil',
+    candidateEmail: 'jp@gmail.com',
+    candidatePhone: '9022104151',
+    offerDomain: 'MERN Full Stack Web Development',
+    role: 'MERN Full Stack Developer',
+    duration: '01st April 2026 to 01st October 2026 (6 Months)',
+    stipend: '10,000/-',
+    locationMode: 'Nashik ( Offline )',
+    companyName: 'CODE DRIFT',
+    companyEmail: 'admin@codedrift.co',
+    signerName: 'Deepakkumar Shivaji Shinde',
+    signerTitle: 'Founder',
+    themeColor: 'from-pink-600 to-indigo-600',
+    borderColor: 'border-pink-500/40 hover:border-pink-400'
+  },
+
   // 2. COMPLETION LETTER
   {
     id: 'completion-letter',
@@ -52,6 +80,32 @@ export const DOCUMENT_TEMPLATES = [
     signerTitle: 'Founder',
     themeColor: 'from-emerald-600 to-teal-600',
     borderColor: 'border-emerald-500/40 hover:border-emerald-400'
+  },
+
+  // 2B. CODEDRIFT COMPLETION LETTER
+  {
+    id: 'codedrift-completion-letter',
+    type: 'letter',
+    orientation: 'portrait',
+    category: 'letters',
+    name: 'CodeDrift Completion Letter',
+    badge: 'CodeDrift Completion Letter',
+    subheading: 'Official CodeDrift certificate of successful completion & performance review',
+    title: 'Certificate Of Successful Completion',
+    refNo: 'CD/2026/10/02-15',
+    date: '2nd October 2026',
+    candidateName: 'Mr. Jayesh Patil',
+    candidateEmail: 'jp@gmail.com',
+    candidatePhone: '9022104151',
+    startDate: '01st April 2026',
+    endDate: '01st October 2026',
+    focusDomain: 'MERN Stack Web development',
+    companyName: 'CODE DRIFT',
+    companyEmail: 'admin@codedrift.co',
+    signerName: 'Deepakkumar Shivaji Shinde',
+    signerTitle: 'Founder',
+    themeColor: 'from-pink-600 to-rose-600',
+    borderColor: 'border-pink-500/40 hover:border-pink-400'
   },
 
   // 3. CODEDRIFT CERTIFICATE
